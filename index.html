@@ -188,13 +188,6 @@ const addLoop = (pts, map) => pts.forEach((p, i) => { const q = pts[(i + 1) % pt
     extras.push(sx, p[1], p[0], sx, q[1], q[0]);
   });
 }
-// recessed top strip the knob sits in (outer edge + inner chamfer line)
-{
-  // runs from the left to the knob's centre, so its rounded end tucks under the knob
-  const x0 = -2.1, x1 = 1.765, cx = (x0 + x1) / 2, L = x1 - x0, cz = -0.4, y = H / 2 + 0.002;
-  addLoop(loop2D(L, 0.62, 0.31, 12), ([x, z]) => [cx + x, y, cz + z]);
-  addLoop(loop2D(L - 0.1, 0.52, 0.26, 12), ([x, z]) => [cx + x, y, cz + z]);
-}
 // front-face details are flat: paper-thin parts lying on the face, drawn by their face outline only
 const FZ = D / 2, FT = 0.002, flatParts = new Set();
 const flat = g => { flatParts.add(g); parts.push(g); };
