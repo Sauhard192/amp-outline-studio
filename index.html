@@ -212,9 +212,9 @@ const fills = []; // solid ink shapes on the front face: { s: THREE.Shape, x, y 
   const E = P([[0, 0], [w, 0], [w, t], [t, t], [t, (h - t) / 2], [0.85 * w, (h - t) / 2], [0.85 * w, (h + t) / 2], [t, (h + t) / 2], [t, h - t], [w, h - t], [w, h], [0, h]]);
   [C, O, R, E].forEach((L, i) => { const g = ext(L, FT, { curveSegments: 6 }); g.translate(2.01 + i * (w + 0.0533), -0.845, FZ); flat(g); fills.push({ s: L, x: 2.01 + i * (w + 0.0533), y: -0.845 }); });
   for (const sx of [1.84, 3.38]) {
-    const g = new THREE.CylinderGeometry(0.045, 0.045, FT, 24); g.rotateX(PI / 2); g.translate(sx, -0.755, FZ + FT / 2); flat(g);
+    const g = new THREE.CylinderGeometry(0.062, 0.062, FT, 32); g.rotateX(PI / 2); g.translate(sx, -0.755, FZ + FT / 2); flat(g);
     // filled plus on the screw head
-    const a = 0.03, b = 0.009, plus = new THREE.Shape([[b, b], [a, b], [a, -b], [b, -b], [b, -a], [-b, -a], [-b, -b], [-a, -b], [-a, b], [-b, b], [-b, a], [b, a]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const a = 0.027, b = 0.008, plus = new THREE.Shape([[b, b], [a, b], [a, -b], [b, -b], [b, -a], [-b, -a], [-b, -b], [-a, -b], [-a, b], [-b, b], [-b, a], [b, a]].map(([x, y]) => new THREE.Vector2(x, y)));
     const pg = ext(plus, FT); pg.translate(sx, -0.755, FZ); flat(pg); fills.push({ s: plus, x: sx, y: -0.755 });
   }
 }
