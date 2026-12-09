@@ -191,6 +191,7 @@ const addLoop = (pts, map) => pts.forEach((p, i) => { const q = pts[(i + 1) % pt
 // front-face details are flat: paper-thin parts lying on the face, drawn by their face outline only
 const FZ = D / 2, FT = 0.002, flatParts = new Set();
 const flat = g => { flatParts.add(g); parts.push(g); };
+const fills = []; // solid ink shapes on the front face: { s: THREE.Shape, x, y }
 // grille plate with capsule openings + inner rim line
 {
   const GW = 7.72, GH = 3.07, GR = 0.75;
@@ -209,10 +210,12 @@ const flat = g => { flatParts.add(g); parts.push(g); };
   const O = (() => { const s = rr(w, h, r, w / 2, h / 2); s.holes.push(rr(w - 2 * t, h - 2 * t, r - t, w / 2, h / 2)); return s; })();
   const R = (() => { const xa = 0.45 * w, s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(t, 0); s.lineTo(t, m); s.lineTo(xa, m); s.lineTo(w - 1.25 * t, 0); s.lineTo(w, 0); s.lineTo(xa + 1.25 * t, m); s.lineTo(w, m); s.lineTo(w, h - r); s.absarc(w - r, h - r, r, 0, PI / 2); s.lineTo(0, h); s.lineTo(0, 0); s.holes.push(P([[t, m + t], [w - t, m + t], [w - t, h - t], [t, h - t]])); return s; })();
   const E = P([[0, 0], [w, 0], [w, t], [t, t], [t, (h - t) / 2], [0.85 * w, (h - t) / 2], [0.85 * w, (h + t) / 2], [t, (h + t) / 2], [t, h - t], [w, h - t], [w, h], [0, h]]);
-  [C, O, R, E].forEach((L, i) => { const g = ext(L, FT, { curveSegments: 6 }); g.translate(2.01 + i * (w + 0.0533), -0.845, FZ); flat(g); });
+  [C, O, R, E].forEach((L, i) => { const g = ext(L, FT, { curveSegments: 6 }); g.translate(2.01 + i * (w + 0.0533), -0.845, FZ); flat(g); fills.push({ s: L, x: 2.01 + i * (w + 0.0533), y: -0.845 }); });
   for (const sx of [1.84, 3.38]) {
     const g = new THREE.CylinderGeometry(0.045, 0.045, FT, 24); g.rotateX(PI / 2); g.translate(sx, -0.755, FZ + FT / 2); flat(g);
-    const z = FZ + FT, k = 0.028; extras.push(sx - k, -0.755, z, sx + k, -0.755, z, sx, -0.755 - k, z, sx, -0.755 + k, z);
+    // filled plus on the screw head
+    const a = 0.03, b = 0.009, plus = new THREE.Shape([[b, b], [a, b], [a, -b], [b, -b], [b, -a], [-b, -a], [-b, -b], [-a, -b], [-a, b], [-b, b], [-b, a], [b, a]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const pg = ext(plus, FT); pg.translate(sx, -0.755, FZ); flat(pg); fills.push({ s: plus, x: sx, y: -0.755 });
   }
 }
 // knurled-cap knob on top
@@ -324,6 +327,8 @@ const occ = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleS
 parts.forEach(g => model.add(new THREE.Mesh(g, occ)));
 const lineMat = new LineMaterial({ color: S.ink, linewidth: S.lw * DPR });
 const lines = new LineSegments2(new LineSegmentsGeometry(), lineMat); lines.renderOrder = 1; model.add(lines);
+const fillMat = new THREE.MeshBasicMaterial({ color: S.ink, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+for (const F of fills) { const g = new THREE.ShapeGeometry(F.s, 8); g.translate(F.x - CX, F.y - CY, FZ + FT); const m = new THREE.Mesh(g, fillMat); m.renderOrder = 0.5; model.add(m); }
 const depthMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
   vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader: 'void main(){gl_FragColor=vec4(gl_FragCoord.z,0.0,0.0,1.0);}' });
@@ -343,7 +348,7 @@ function updateLines() {
   lines.geometry.dispose(); lines.geometry = g;
 }
 function applyStyle() {
-  lineMat.color.set(S.ink); lineMat.linewidth = S.lw * DPR;
+  fillMat.color.set(S.ink); lineMat.color.set(S.ink); lineMat.linewidth = S.lw * DPR;
   renderer.setClearColor(new THREE.Color(S.bg), 1);
   stage.style.background = S.bg; $('hud').style.color = S.ink;
 }
@@ -546,8 +551,18 @@ function buildSVG() {
     if (L >= 0.9) chains.push(simplify(c, 0.05)); // drop crumbs shorter than a pixel
   }
   const f = x => +x.toFixed(2);
+  // solid shapes: drawn when the front face looks at the camera and the shape isn't covered
+  const camL = model.worldToLocal(camera.position.clone()), fz = FZ + FT, fillPaths = [];
+  sil = false;
+  if (camL.z > fz) for (const F of fills) {
+    const { shape, holes } = F.s.extractPoints(8), cs = [shape, ...holes];
+    const P = cs.map(c => c.map(p => proj(p.x + F.x - CX, p.y + F.y - CY, fz)));
+    const n = P[0].length, cx = P[0].reduce((t, p) => t + p[0], 0) / n, cy = P[0].reduce((t, p) => t + p[1], 0) / n, cd = P[0].reduce((t, p) => t + p[2], 0) / n;
+    if (!visible(cx, cy, cd)) continue;
+    fillPaths.push(`<path d="${P.map(c => 'M' + c.map(p => f(p[0]) + ' ' + f(p[1])).join('L') + 'Z').join('')}"/>`);
+  }
   const paths = chains.map(c => `<path d="M${c.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`).join('\n');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}">\n${S.transparent ? '' : `<rect width="100%" height="100%" fill="${S.bg}"/>\n`}<g fill="none" stroke="${S.ink}" stroke-width="${S.lw}" stroke-linecap="round" stroke-linejoin="round">\n${paths}\n</g>\n</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}">\n${S.transparent ? '' : `<rect width="100%" height="100%" fill="${S.bg}"/>\n`}${fillPaths.length ? `<g fill="${S.ink}" fill-rule="evenodd" stroke="none">\n${fillPaths.join('\n')}\n</g>\n` : ''}<g fill="none" stroke="${S.ink}" stroke-width="${S.lw}" stroke-linecap="round" stroke-linejoin="round">\n${paths}\n</g>\n</svg>\n`;
 }
 function simplify(pts, tol) {
   if (pts.length < 3) return pts;
